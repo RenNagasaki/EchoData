@@ -140,7 +140,7 @@ public class VoiceActorSplitsTests
     [Fact]
     public void Schema_DeserializesWithCallerSerializer_IgnoringDocFields()
     {
-        // The library has no JSON dependency; callers (plugin, tools) deserialize like this.
+        // The library has no JSON dependency; callers (the plugin) deserialize like this.
         const string json = """
             {
               "_comment": "docs",

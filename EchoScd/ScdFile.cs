@@ -5,8 +5,7 @@ using System.IO;
 namespace EchoScd;
 
 /// <summary>
-/// ADPCM-only reader for FFXIV SCD containers (layout after SaintCoinach's <c>ScdFile</c>, see
-/// echokraut-tools <c>docs/AUDIO-EXTRACTION.md</c>).
+/// ADPCM-only reader for FFXIV SCD containers (layout after SaintCoinach's <c>ScdFile</c>).
 /// <para>
 /// <see cref="Parse(IByteSource)"/> reads the file header, the SCD header, the entry table and each
 /// 32-byte entry header — and nothing else. Payload bytes are read only by

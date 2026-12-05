@@ -157,7 +157,7 @@ public class SignalAnalyzerTests
     }
 
     [Fact]
-    public void Check_DefaultThresholds_MatchWavEffectGate()
+    public void Check_DefaultThresholds_AreTheDocumentedStartValues()
     {
         var cfg = new SignalGateConfig();
         Assert.Equal(6000.0, cfg.HighBandHz);

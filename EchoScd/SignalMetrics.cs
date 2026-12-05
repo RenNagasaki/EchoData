@@ -60,8 +60,8 @@ public sealed class SignalMetrics
 }
 
 /// <summary>
-/// Thresholds for <see cref="SignalAnalyzer"/>. Defaults are the start values of the old
-/// <c>WavEffectGate</c> (echokraut-tools); they still have to be tuned against real clips.
+/// Thresholds for <see cref="SignalAnalyzer"/>. Defaults are start values; they still have to be
+/// tuned against real clips.
 /// </summary>
 public sealed class SignalGateConfig
 {
@@ -116,10 +116,9 @@ public sealed class SignalGateResult
 }
 
 /// <summary>
-/// Pure signal analysis for voice reference clips, ported from echokraut-tools'
-/// <c>WavEffectGate</c> without NAudio and without file access. The spectral part is unchanged
-/// (trim → centred window of at most 131072 samples → zero-mean, Hann, radix-2 FFT); loudness,
-/// clipping and silence ratio are new.
+/// Pure signal analysis for voice reference clips, without NAudio and without file access.
+/// Spectral part: trim → centred window of at most 131072 samples → zero-mean, Hann, radix-2 FFT;
+/// plus loudness, clipping and silence ratio.
 /// </summary>
 public static class SignalAnalyzer
 {
@@ -240,7 +239,6 @@ public static class SignalAnalyzer
         return frames == 0 ? 0 : silent / (double)frames;
     }
 
-    /// <summary>Same trimming as <c>WavEffectGate.ExtractActiveRegion</c>.</summary>
     internal static float[] ExtractActiveRegion(float[] x, double thrAbs, int minActive)
     {
         var n = x.Length;
