@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "repository": "RenNagasaki/EchoData",
+  "description": "Shared FINAL FANTASY XIV game data library for the Echokraut and Echosync plugins: in-memory SCD voice sample reader and NPC dialogue line lookup.",
+  "topics": [
+    "ffxiv",
+    "final-fantasy-xiv",
+    "dotnet",
+    "csharp",
+    "lumina",
+    "echokraut",
+    "echosync"
+  ]
+}

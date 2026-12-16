@@ -54,6 +54,16 @@ Project portal profile: `docs/project.yml`, roadmap `docs/ROADMAP.md`.
 - The library targeted netstandard2.0 until the rename; the SCD code still uses plain arrays and
   constructors, new code may use net10 features.
 
+## CI and GitHub mirror
+ci-verify: full
+- `.gitlab-ci.yml`: `verify` (`node .claude/verify.js`, every branch and tag) -> `privacy-gate` (tree mode,
+  default branch and tags) -> `mirror-to-github`: snapshot mirror to `RenNagasaki/EchoData` (one parentless
+  commit of the current tree, no history). Not listed on the website (`# site-check: not-listed`).
+- `.github/about.json` holds the GitHub description and topics, applied by the included `github-about` job;
+  run `github-about.js check` before changing it or the mirror job.
+- Echosync and Echokraut use the mirror URL `https://github.com/RenNagasaki/EchoData.git` as submodule URL.
+- No game files and no local paths in the repo: the mirrored tree is public.
+
 ## Origin
 Decoder/resampler/header parsing were ported from Echokraut commit `485eb43^`
 (`Helper/Functional/MsAdpcmDecoder.cs`, `WavResampler.cs`, `Scd/ScdFile.cs`); the OGG entry,
