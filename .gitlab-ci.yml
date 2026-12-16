@@ -1,5 +1,5 @@
-# GitLab is the primary remote; GitHub (RenNagasaki/EchoData) is a read-only snapshot mirror.
-# GitHub only sees the CURRENT tree of the default branch as one parentless commit, no history.
+# GitLab is the primary remote; GitHub (RenNagasaki/EchoData) is a read-only mirror of main with full
+# history, so consumers can pin their submodule pointer to any main commit. Tags are not mirrored.
 # GITHUB_USER / GITHUB_PAT are group-level CI variables. The GitHub path is hardcoded on purpose:
 # GITHUB_USER is the PAT owner, not necessarily the repo owner.
 
@@ -29,9 +29,6 @@ privacy-gate:
   needs: [verify]
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG
-  variables:
-    PRIVACY_SCAN_MODE: tree
 
 # site-check: not-listed
 mirror-to-github:
@@ -40,15 +37,10 @@ mirror-to-github:
   needs: [verify, privacy-gate]
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG
+  variables:
+    GIT_DEPTH: "0"
   script:
-    - git config --global user.email "ci@example.org"
-    - git config --global user.name "EchoData CI"
-    # --orphan keeps the index: committing right away reproduces this pipeline's tree, no parent.
-    - git checkout --orphan snapshot
-    - git commit -q -m "EchoData ${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     - git remote add github "https://${GITHUB_USER}:${GITHUB_PAT}@github.com/RenNagasaki/EchoData.git"
-    # Force is inherent to the design: each snapshot is unrelated to the last.
-    - if [ -n "$CI_COMMIT_BRANCH" ]; then git push github "snapshot:$CI_DEFAULT_BRANCH" --force; fi
-    # Tag pipelines repoint the tag at the snapshot; non-force, an existing GitHub tag is never overwritten.
-    - if [ -n "$CI_COMMIT_TAG" ]; then git tag -f "$CI_COMMIT_TAG" && git push github "refs/tags/$CI_COMMIT_TAG"; fi
+    # Fast-forward only, so a stale pipeline or a rewritten GitLab main fails instead of rewriting GitHub.
+    # MIRROR_FORCE=1 (push option ci.variable) forces once, e.g. to replace the former snapshot commit.
+    - git push github "HEAD:refs/heads/$CI_DEFAULT_BRANCH" ${MIRROR_FORCE:+--force}
