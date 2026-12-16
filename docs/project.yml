@@ -1,0 +1,9 @@
+# Project portal: profile of this project (schema: projekt-portal/README.md)
+name: Echodata
+description: Shared FFXIV game data library of the echotools plugins (SCD voice reader, NPC dialogue line lookup)
+status: aktiv            # aktiv | pausiert | fertig | archiviert (portal values)
+roadmap: docs/ROADMAP.md # milestones = sections "## <ID>: <Title>", progress = checkboxes in them
+docs: docs               # folder shown as the documentation tree in the portal
+exclude:                 # paths below docs that the portal does not show
+  - plans/archive
+  - workpackages/archive
