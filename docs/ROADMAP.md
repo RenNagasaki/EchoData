@@ -7,6 +7,7 @@
 ## M1: Shared game data library
 - [x] Rename echoscd to echodata and add the NPC dialogue line lookup (ENpcBase -> candidate rows with row keys)
 - [x] GitLab CI (verify, privacy gate) and GitHub snapshot mirror RenNagasaki/EchoData
+- [x] Close dialogue lookup gaps from Echosync test T10 (unlinked intermediate values unresolved, guildleve assignment Talk)
 - [ ] Echosync uses the dialogue line lookup (submodule echodata)
 - [ ] Echokraut moved to the echodata submodule and namespaces
 

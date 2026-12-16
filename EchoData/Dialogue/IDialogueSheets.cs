@@ -18,6 +18,10 @@ internal interface IDialogueSheets
 
     IReadOnlyList<ReadOnlySeString>? DefaultTalkTexts(uint rowId, Language language, ICollection<string> diagnostics);
 
+    uint? GuildleveAssignmentTalkRow(uint assignmentRowId, ICollection<string> diagnostics);
+
+    IReadOnlyList<ReadOnlySeString>? GuildleveAssignmentTalkTexts(uint rowId, Language language, ICollection<string> diagnostics);
+
     // Empty when the row exists but no column is usable.
     IReadOnlyList<uint>? LinkedValues(IntermediateSheet sheet, uint rowId, ICollection<string> diagnostics);
 }

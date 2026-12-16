@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Lumina.Data;
@@ -57,6 +58,7 @@ public sealed class NpcDialogueLookup : INpcDialogueLookup
             DialogueRowKeys.QuestHandlerType => ResolveQuest(value, result),
             DialogueRowKeys.CustomTalkHandlerType => ResolveCustomTalk(value, result),
             DialogueRowKeys.DefaultTalkHandlerType => AddDefaultTalk(value, value, result),
+            DialogueRowKeys.GuildleveAssignmentHandlerType => ResolveGuildleveAssignment(value, result),
             _ => ResolveIntermediate(value, result),
         };
 
@@ -92,26 +94,50 @@ public sealed class NpcDialogueLookup : INpcDialogueLookup
         return true;
     }
 
+    // Resolved once any row links a DefaultTalk or SwitchTalk row, even if that row does not exist.
+    private bool ResolveGuildleveAssignment(uint value, Collector result)
+    {
+        var row = _sheets.GuildleveAssignmentTalkRow(value, result.Diagnostics);
+        if (row is not { } talkRow)
+            return false;
+
+        var texts = _sheets.GuildleveAssignmentTalkTexts(talkRow, result.Language, result.Diagnostics);
+        if (texts is null)
+            return false;
+        for (var index = 0; index < texts.Count; index++)
+        {
+            if (!IsGuildleveTalkPlaceholder(texts[index]))
+                result.Add(DialogueRowKeys.GuildleveAssignmentTalkRowKey(talkRow, index), texts[index], value);
+        }
+
+        return true;
+    }
+
+    // Unused Talk entries hold the bare text "0" in every language.
+    private static bool IsGuildleveTalkPlaceholder(ReadOnlySeString text) => text.Data.Span.SequenceEqual("0"u8);
+
     private bool ResolveIntermediate(uint value, Collector result)
     {
-        var anySheetHasRow = false;
+        var anyDialogueLink = false;
         result.UnusableLanguage = false;
         foreach (var sheet in IntermediateSheets.All)
         {
             var linked = _sheets.LinkedValues(sheet, value, result.Diagnostics);
             if (linked is null)
                 continue;
-            anySheetHasRow = true;
             foreach (var link in linked)
             {
                 if (link >> 16 == SwitchTalkHandlerType)
+                {
+                    anyDialogueLink = true;
                     AddSwitchTalk(link, value, result);
+                }
                 else
-                    AddLinkedDefaultTalk(sheet, value, link, value, result);
+                    anyDialogueLink |= AddLinkedDefaultTalk(sheet, value, link, value, result);
             }
         }
 
-        return anySheetHasRow && !result.UnusableLanguage;
+        return anyDialogueLink && !result.UnusableLanguage;
     }
 
     private void AddSwitchTalk(uint switchTalkRow, uint value, Collector result)
@@ -120,19 +146,22 @@ public sealed class NpcDialogueLookup : INpcDialogueLookup
         if (linked is null)
             return;
         foreach (var link in linked)
-            AddLinkedDefaultTalk(SwitchTalkVariation, switchTalkRow, link, value, result);
+            _ = AddLinkedDefaultTalk(SwitchTalkVariation, switchTalkRow, link, value, result);
     }
 
-    private void AddLinkedDefaultTalk(IntermediateSheet sheet, uint row, uint link, uint value, Collector result)
+    // True for a DefaultTalk link, whether or not its row exists.
+    private bool AddLinkedDefaultTalk(IntermediateSheet sheet, uint row, uint link, uint value, Collector result)
     {
-        if (link >> 16 == DialogueRowKeys.DefaultTalkHandlerType)
+        if (link >> 16 != DialogueRowKeys.DefaultTalkHandlerType)
         {
-            var before = result.Diagnostics.Count;
-            if (!AddDefaultTalk(link, value, result) && HasNewSheetDiagnostic(result.Diagnostics, before))
-                result.UnusableLanguage = true;
-        }
-        else
             result.Diagnostics.Add($"link: {sheet.Name} 0x{row:X8} 0x{link:X8}");
+            return false;
+        }
+
+        var before = result.Diagnostics.Count;
+        if (!AddDefaultTalk(link, value, result) && HasNewSheetDiagnostic(result.Diagnostics, before))
+            result.UnusableLanguage = true;
+        return true;
     }
 
     // The adapter reports a sheet: entry only for an unusable sheet or language, never for a missing row.

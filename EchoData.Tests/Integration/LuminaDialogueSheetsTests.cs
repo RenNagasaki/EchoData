@@ -127,6 +127,52 @@ public class LuminaDialogueSheetsTests
         AssertHash<Quest>();
         AssertHash<CustomTalk>();
         AssertHash<DefaultTalk>();
+        AssertHash<GuildleveAssignment>();
+        AssertHash<GuildleveAssignmentTalk>();
+    }
+
+    [GameDataFact]
+    public void GuildleveAssignment_EveryRowLinksAnExistingTalkRow()
+    {
+        var talk = _game.Excel.GetSheet<GuildleveAssignmentTalk>();
+        var assignments = _game.Excel.GetSheet<GuildleveAssignment>();
+
+        Assert.Equal(7u, Sheets.GuildleveAssignmentTalkRow(0x00060006, _diagnostics));
+        Assert.Null(Sheets.GuildleveAssignmentTalkRow(0x0006FFFF, _diagnostics));
+        Assert.All(assignments, row => Assert.True(
+            row.RowId >> 16 == DialogueRowKeys.GuildleveAssignmentHandlerType && talk.HasRow(row.AssignmentTalk.RowId),
+            $"GuildleveAssignment 0x{row.RowId:X8} -> {row.AssignmentTalk.RowId}"));
+        Assert.Empty(_diagnostics);
+    }
+
+    // The lookup drops "0" entries. In rows an NPC reaches they sit at the same index in every language,
+    // except row 5 index 2, "0" only in Japanese (that key is missing there, like an empty text).
+    [GameDataFact]
+    public void GuildleveAssignmentTalk_ZeroPlaceholdersOfNpcRowsMatchEnglishExceptOneJapaneseSlot()
+    {
+        var npcValues = _game.Excel.GetSheet<ENpcBase>()
+            .SelectMany(npc => npc.ENpcData.Select(data => data.RowId))
+            .Where(value => value >> 16 == DialogueRowKeys.GuildleveAssignmentHandlerType)
+            .ToHashSet();
+        var assignments = _game.Excel.GetSheet<GuildleveAssignment>();
+        var linked = npcValues.Where(assignments.HasRow).Select(value => assignments.GetRow(value).AssignmentTalk.RowId).ToHashSet();
+
+        Assert.DoesNotContain(1u, linked);
+        var english = Zeros(Language.English);
+
+        Assert.Contains((7u, 5), english);
+        Assert.Equal(english, Zeros(Language.German));
+        Assert.Equal(english, Zeros(Language.French));
+        Assert.Equal([(5u, 2)], Zeros(Language.Japanese).Except(english));
+        Assert.Empty(english.Except(Zeros(Language.Japanese)));
+
+        List<(uint Row, int Index)> Zeros(Language language) =>
+            _game.Excel.GetSheet<GuildleveAssignmentTalk>(language)
+                .Where(row => linked.Contains(row.RowId))
+                .SelectMany(row => Enumerable.Range(0, row.Talk.Count)
+                    .Where(i => row.Talk[i].ExtractText() == "0")
+                    .Select(i => (row.RowId, i)))
+                .ToList();
     }
 
     [GameDataFact]

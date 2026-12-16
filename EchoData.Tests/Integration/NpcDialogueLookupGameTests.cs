@@ -10,6 +10,7 @@ public class NpcDialogueLookupGameTests
     private const uint Kekezani = 1001678;
     private const uint Eustace = 1001794;
     private const uint Momodi = 1001353;
+    private const uint OtopaPottopa = 1001976;
 
     private readonly GameDataFixture _game;
 
@@ -48,12 +49,41 @@ public class NpcDialogueLookupGameTests
     }
 
     [GameDataFact]
-    public void Eustace_QuestResolves_AndHandler0006IsNeverDroppedSilently()
+    public void Eustace_QuestAndGuildleveAssignmentTalkResolve()
     {
         var result = Lines(Eustace);
 
         Assert.Contains(result.Lines, l => l.RowKey.StartsWith("quest/006/", StringComparison.Ordinal));
-        Assert.True(result.UnresolvedRefs.Contains(0x00060006u) || result.Lines.Any(l => l.SourceRef == 0x00060006u));
+        var guildleve = result.Lines.Where(l => l.SourceRef == 0x00060006u).Select(l => l.RowKey).ToList();
+        Assert.Equal(
+            [0, 1, 2, 3, 4, 7],
+            guildleve.Select(k => int.Parse(k["GuildleveAssignmentTalk/7/".Length..])));
+        Assert.All(guildleve, k => Assert.StartsWith("GuildleveAssignmentTalk/7/", k));
+        Assert.DoesNotContain(0x00060006u, result.UnresolvedRefs);
+    }
+
+    [GameDataFact]
+    public void Eustace_GuildleveKeysAreTheSameInEveryLanguage()
+    {
+        var english = Keys(Language.English);
+
+        foreach (var language in new[] { Language.German, Language.French, Language.Japanese })
+            Assert.Equal(english, Keys(language));
+
+        IReadOnlyList<string> Keys(Language language) =>
+            Lines(Eustace, language).Lines.Where(l => l.SourceRef == 0x00060006u).Select(l => l.RowKey).ToList();
+    }
+
+    // Its only value is an inn Warp row without DefaultTalk links; the inn Talk the game shows
+    // (CustomTalk RegWilInn_00061) is started by the Warp event script, not linked from any sheet.
+    [GameDataFact]
+    public void OtopaPottopa_WarpWithoutDialogueLinks_IsReportedUnresolved()
+    {
+        var result = Lines(OtopaPottopa);
+
+        Assert.True(result.NpcFound);
+        Assert.Empty(result.Lines);
+        Assert.Equal([0x00020009u], result.UnresolvedRefs);
     }
 
     [GameDataFact]
@@ -88,7 +118,7 @@ public class NpcDialogueLookupGameTests
     [GameDataFact]
     public void MeasuredNpcs_ProduceNoSheetOrColumnDiagnostics()
     {
-        foreach (var npc in new[] { Lehrmeister, Kekezani, Eustace, Momodi })
+        foreach (var npc in new[] { Lehrmeister, Kekezani, Eustace, Momodi, OtopaPottopa })
         {
             var diagnostics = Lines(npc).Diagnostics;
             Assert.DoesNotContain(diagnostics, d => d.StartsWith("sheet:", StringComparison.Ordinal) || d.StartsWith("column:", StringComparison.Ordinal));

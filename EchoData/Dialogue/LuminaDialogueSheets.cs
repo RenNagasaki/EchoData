@@ -72,14 +72,35 @@ internal sealed class LuminaDialogueSheets : IDialogueSheets
         if (sheet is null || IsEmptyForLanguage(sheet.Count, name, language, diagnostics))
             return null;
 
-        if (!sheet.TryGetRow(rowId, out var row))
+        return sheet.TryGetRow(rowId, out var row) ? ToList(row.Text) : null;
+    }
+
+    public uint? GuildleveAssignmentTalkRow(uint assignmentRowId, ICollection<string> diagnostics)
+    {
+        var sheet = Open(nameof(GuildleveAssignment), () => _excel.GetSheet<GuildleveAssignment>(), diagnostics);
+        if (sheet is null || !sheet.TryGetRow(assignmentRowId, out var row))
             return null;
 
-        var texts = new List<ReadOnlySeString>(row.Text.Count);
-        foreach (var text in row.Text)
-            texts.Add(text);
+        return row.AssignmentTalk.RowId;
+    }
 
-        return texts;
+    public IReadOnlyList<ReadOnlySeString>? GuildleveAssignmentTalkTexts(uint rowId, Language language, ICollection<string> diagnostics)
+    {
+        var name = DialogueRowKeys.GuildleveAssignmentTalkSheetName;
+        var sheet = Open(name, () => _excel.GetSheet<GuildleveAssignmentTalk>(language), diagnostics);
+        if (sheet is null || IsEmptyForLanguage(sheet.Count, name, language, diagnostics))
+            return null;
+
+        return sheet.TryGetRow(rowId, out var row) ? ToList(row.Talk) : null;
+    }
+
+    private static List<ReadOnlySeString> ToList(Collection<ReadOnlySeString> texts)
+    {
+        var list = new List<ReadOnlySeString>(texts.Count);
+        foreach (var text in texts)
+            list.Add(text);
+
+        return list;
     }
 
     public IReadOnlyList<uint>? LinkedValues(IntermediateSheet sheet, uint rowId, ICollection<string> diagnostics)

@@ -11,7 +11,8 @@ public class NpcDialogueLookupTests
     private const uint CustomTalkValue = 0x000B0000 + 327;
     private const uint DefaultTalkValue = 0x00090186;
     private const uint IntermediateValue = 0x00230009;
-    private const uint UnknownValue = 0x00060006;
+    private const uint UnknownValue = 0x00070006;
+    private const uint GuildleveValue = 0x00060006;
 
     private const uint SwitchTalkValue = 0x001F0001;
 
@@ -166,7 +167,7 @@ public class NpcDialogueLookupTests
 
     [Theory]
     [MemberData(nameof(SheetNames))]
-    public void Intermediate_PlainAndForeignPrefixedLinks_AreIgnoredWithDiagnostics(string sheetName)
+    public void Intermediate_OnlyPlainAndForeignPrefixedLinks_AreUnresolvedWithDiagnostics(string sheetName)
     {
         var sheet = Sheet(sheetName);
         var sheets = new FakeDialogueSheets()
@@ -182,7 +183,7 @@ public class NpcDialogueLookupTests
         var result = Lookup(sheets);
 
         Assert.Empty(result.Lines);
-        Assert.Empty(result.UnresolvedRefs);
+        Assert.Equal([IntermediateValue], result.UnresolvedRefs);
         Assert.Equal(
             [$"link: {sheetName} 0x00230009 0x0000000C", $"link: {sheetName} 0x00230009 0x00050001"],
             result.Diagnostics);
@@ -262,7 +263,7 @@ public class NpcDialogueLookupTests
     }
 
     [Fact]
-    public void Intermediate_RowWithoutValues_IsResolvedWithZeroLines()
+    public void Intermediate_RowWithoutValues_IsUnresolved()
     {
         var sheets = new FakeDialogueSheets()
             .Npc(Npc, IntermediateValue)
@@ -271,6 +272,22 @@ public class NpcDialogueLookupTests
         var result = Lookup(sheets);
 
         Assert.Empty(result.Lines);
+        Assert.Equal([IntermediateValue], result.UnresolvedRefs);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void Intermediate_EmptyRowNextToALinkingSheet_IsResolved()
+    {
+        var sheets = new FakeDialogueSheets()
+            .Npc(Npc, IntermediateValue)
+            .IntermediateRowWithoutValues("Warp", IntermediateValue)
+            .Link("GilShop", IntermediateValue, 3, Dt(42))
+            .DefaultTalk(Dt(42), En, "shop");
+
+        var result = Lookup(sheets);
+
+        Assert.Equal(["shop"], Texts(result));
         Assert.Empty(result.UnresolvedRefs);
     }
 
@@ -329,11 +346,11 @@ public class NpcDialogueLookupTests
     [Fact]
     public void DuplicateUnknownValue_IsUnresolvedOnce()
     {
-        var sheets = new FakeDialogueSheets().Npc(Npc, UnknownValue, 0x00060007, UnknownValue);
+        var sheets = new FakeDialogueSheets().Npc(Npc, UnknownValue, 0x00070007, UnknownValue);
 
         var result = Lookup(sheets);
 
-        Assert.Equal([UnknownValue, 0x00060007u], result.UnresolvedRefs);
+        Assert.Equal([UnknownValue, 0x00070007u], result.UnresolvedRefs);
     }
 
     [Fact]
@@ -361,6 +378,84 @@ public class NpcDialogueLookupTests
 
         Assert.Equal(["quest/003/Q/1", "DefaultTalk/590214/0"], Keys(questFirst));
         Assert.Equal(["DefaultTalk/590214/0", "quest/003/Q/1"], Keys(defaultTalkFirst));
+    }
+
+    [Fact]
+    public void GuildleveAssignment_YieldsTalkOfLinkedRow_WithoutZeroPlaceholders()
+    {
+        var sheets = new FakeDialogueSheets()
+            .Npc(Npc, GuildleveValue)
+            .GuildleveAssignment(GuildleveValue, 7)
+            .GuildleveAssignmentTalk(7, En, "greet", "", "0", "bye", "00", " 0")
+            .GuildleveAssignmentTalk(GuildleveValue, En, "row id is the ENpcData value: wrong");
+
+        var result = Lookup(sheets);
+
+        Assert.Equal(
+            ["GuildleveAssignmentTalk/7/0", "GuildleveAssignmentTalk/7/3", "GuildleveAssignmentTalk/7/4", "GuildleveAssignmentTalk/7/5"],
+            Keys(result));
+        Assert.Equal(["greet", "bye", "00", " 0"], Texts(result));
+        Assert.All(result.Lines, l => Assert.Equal(GuildleveValue, l.SourceRef));
+        Assert.Empty(result.UnresolvedRefs);
+    }
+
+    [Fact]
+    public void GuildleveAssignment_MissingAssignmentRow_IsUnresolved()
+    {
+        var sheets = new FakeDialogueSheets()
+            .Npc(Npc, GuildleveValue)
+            .GuildleveAssignmentTalk(7, En, "greet");
+
+        var result = Lookup(sheets);
+
+        Assert.Empty(result.Lines);
+        Assert.Equal([GuildleveValue], result.UnresolvedRefs);
+    }
+
+    [Fact]
+    public void GuildleveAssignment_MissingTalkRow_IsUnresolved()
+    {
+        var sheets = new FakeDialogueSheets()
+            .Npc(Npc, GuildleveValue)
+            .GuildleveAssignment(GuildleveValue, 7);
+
+        var result = Lookup(sheets);
+
+        Assert.Empty(result.Lines);
+        Assert.Equal([GuildleveValue], result.UnresolvedRefs);
+    }
+
+    [Fact]
+    public void GuildleveAssignment_OnlyEmptyAndPlaceholderTexts_IsResolvedWithZeroLines()
+    {
+        var sheets = new FakeDialogueSheets()
+            .Npc(Npc, GuildleveValue)
+            .GuildleveAssignment(GuildleveValue, 7)
+            .GuildleveAssignmentTalk(7, En, "", "0");
+
+        var result = Lookup(sheets);
+
+        Assert.Empty(result.Lines);
+        Assert.Empty(result.UnresolvedRefs);
+    }
+
+    [Fact]
+    public void GuildleveAssignment_LanguageWithoutData_IsUnresolved_KeysSameAcrossLanguages()
+    {
+        var sheets = new FakeDialogueSheets()
+            .Npc(Npc, GuildleveValue)
+            .GuildleveAssignment(GuildleveValue, 7)
+            .GuildleveAssignmentTalk(7, En, "hello", "0")
+            .GuildleveAssignmentTalk(7, Language.German, "hallo", "0")
+            .LanguageWithoutData(Language.Korean);
+
+        var korean = Lookup(sheets, Language.Korean);
+
+        Assert.Empty(korean.Lines);
+        Assert.Equal([GuildleveValue], korean.UnresolvedRefs);
+        Assert.Equal(["sheet: GuildleveAssignmentTalk no rows for Korean"], korean.Diagnostics);
+        Assert.Equal(Keys(Lookup(sheets)), Keys(Lookup(sheets, Language.German)));
+        Assert.Equal(["hallo"], Texts(Lookup(sheets, Language.German)));
     }
 
     [Fact]

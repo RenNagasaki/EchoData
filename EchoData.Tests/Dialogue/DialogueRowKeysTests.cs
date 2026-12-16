@@ -41,6 +41,12 @@ public class DialogueRowKeysTests
     }
 
     [Fact]
+    public void GuildleveAssignmentTalkRowKey_HasTalkRowAndIndex()
+    {
+        Assert.Equal("GuildleveAssignmentTalk/7/4", DialogueRowKeys.GuildleveAssignmentTalkRowKey(7, 4));
+    }
+
+    [Fact]
     public void Constants_MatchEchosyncLineCandidateSource()
     {
         Assert.Equal((ushort)0x0001, DialogueRowKeys.QuestHandlerType);

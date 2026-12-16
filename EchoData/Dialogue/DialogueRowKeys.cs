@@ -6,6 +6,9 @@ public static class DialogueRowKeys
     /// <summary>ENpcData handler type of quests (value = Quest row id).</summary>
     public const ushort QuestHandlerType = 0x0001;
 
+    /// <summary>ENpcData handler type of guildleve assignments (value = GuildleveAssignment row id).</summary>
+    public const ushort GuildleveAssignmentHandlerType = 0x0006;
+
     /// <summary>ENpcData handler type of DefaultTalk (row id = the full value).</summary>
     public const ushort DefaultTalkHandlerType = 0x0009;
 
@@ -20,6 +23,9 @@ public static class DialogueRowKeys
 
     /// <summary>Sheet name of DefaultTalk.</summary>
     public const string DefaultTalkSheetName = "DefaultTalk";
+
+    /// <summary>Sheet name of GuildleveAssignmentTalk.</summary>
+    public const string GuildleveAssignmentTalkSheetName = "GuildleveAssignmentTalk";
 
     /// <summary>First Quest row id; the script folder counts from here.</summary>
     public const uint QuestRowIdBase = 0x10000;
@@ -54,6 +60,12 @@ public static class DialogueRowKeys
     /// <param name="row">DefaultTalk row id.</param>
     /// <param name="column">Index into DefaultTalk.Text.</param>
     public static string DefaultTalkRowKey(uint row, int column) => $"{DefaultTalkSheetName}/{row}/{column}";
+
+    /// <summary><c>GuildleveAssignmentTalk/&lt;row&gt;/&lt;index&gt;</c>; every Talk entry is its own Talk box.</summary>
+    /// <param name="row">GuildleveAssignmentTalk row id (GuildleveAssignment.AssignmentTalk, not the ENpcData value).</param>
+    /// <param name="index">Index into GuildleveAssignmentTalk.Talk.</param>
+    public static string GuildleveAssignmentTalkRowKey(uint row, int index) =>
+        $"{GuildleveAssignmentTalkSheetName}/{row}/{index}";
 
     private static string Directory(uint entry) => (entry / SheetDirectorySize).ToString("D3");
 }
