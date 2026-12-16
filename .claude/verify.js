@@ -7,11 +7,13 @@
 //   exit 0    = Build UND Tests grün
 //   exit != 0 = kaputt; stdout/stderr enthalten den ersten echten Fehler
 //
-// Was geprüft wird: EchoScd.sln bauen (Bibliothek netstandard2.0, Warnungen = Fehler),
-// danach EchoScd.Tests (xUnit, net10.0) ohne erneuten Build, und ein Quelltext-Grep:
-// kein Code für OGG-Einträge oder Entschlüsselung (Plan echokraut/docs/plans/game-voice-reference.md §2.3/§5.4).
+// What is checked: build EchoData.sln (library net10.0, warnings = errors), then EchoData.Tests
+// (xUnit) without a rebuild, and a source grep over the whole library: no code for Ogg-coded entries
+// or decryption (plan echokraut/docs/plans/game-voice-reference.md 2.3/5.4).
+// Parallelism: 80 % of the cores, split across VERIFY_AGENTS parallel verify runs (default 1).
 
 const { spawnSync } = require("child_process");
+const os = require("os");
 const fs = require("fs");
 const path = require("path");
 
@@ -28,18 +30,21 @@ function step(cmd, args) {
 
 // Schutzgelaender im Quelltext der Bibliothek (Tests duerfen die Woerter nennen).
 const forbidden = /ScdOggEntry|OggCrypt|CryptType|\bXor[A-Z(]|\^=\s*0x|Vorbis/;
-const libDir = path.join(root, "EchoScd");
+const libDir = path.join(root, "EchoData");
 for (const f of fs.readdirSync(libDir, { recursive: true })) {
   if (!f.endsWith(".cs") || f.split(path.sep).includes("obj") || f.split(path.sep).includes("bin")) continue;
   const lines = fs.readFileSync(path.join(libDir, f), "utf8").split("\n");
   lines.forEach((line, i) => {
     if (forbidden.test(line)) {
-      console.error(`verify: verbotener OGG-/Entschluesselungs-Code in EchoScd/${f}:${i + 1}: ${line.trim()}`);
+      console.error(`verify: verbotener OGG-/Entschluesselungs-Code in EchoData/${f}:${i + 1}: ${line.trim()}`);
       process.exit(4);
     }
   });
 }
 
-step("dotnet", ["build", "EchoScd.sln", "-c", "Debug", "--nologo", "-v", "q"]);
-step("dotnet", ["test", "EchoScd.sln", "-c", "Debug", "--no-build", "--nologo"]);
+const agents = Math.max(1, Number(process.env.VERIFY_AGENTS) || 1);
+const workers = Math.max(1, Math.floor((os.cpus().length * 0.8) / agents));
+
+step("dotnet", ["build", "EchoData.sln", "-c", "Debug", "--nologo", "-v", "q", `-m:${workers}`]);
+step("dotnet", ["test", "EchoData.sln", "-c", "Debug", "--no-build", "--nologo", "--", `xUnit.MaxParallelThreads=${workers}`]);
 console.log("verify: gruen");
