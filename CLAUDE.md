@@ -57,9 +57,10 @@ Project portal profile: `docs/project.yml`, roadmap `docs/ROADMAP.md`.
 ## CI and GitHub mirror
 ci-verify: full
 - `.gitlab-ci.yml`: `verify` (`node .claude/verify.js`, every branch and tag) -> `privacy-gate` (history mode,
-  main only) -> `mirror-to-github`: full-history mirror of main to `RenNagasaki/EchoData`, fast-forward only,
-  no tags. Not listed on the website (`# site-check: not-listed`). A one-time forced push: push with
-  `-o ci.variable="MIRROR_FORCE=1"`.
+  main and tags) -> `mirror-to-github`, both from the shared templates of `private/claude`
+  (`rules/github-mirror.md`); the repo keys set only `needs:` (verify first). Full-history mirror of main to
+  `RenNagasaki/EchoData` (`repository` of `.github/about.json`), fast-forward only; tag pipelines push new
+  tags, never moved. Not listed on the website (`# site-check: not-listed`). `MIRROR_FORCE=1` forces once.
 - `.github/about.json` holds the GitHub description and topics, applied by the included `github-about` job;
   run `github-about.js check` before changing it or the mirror job.
 - Echosync and Echokraut use the mirror URL `https://github.com/RenNagasaki/EchoData.git` as submodule URL
