@@ -1,12 +1,15 @@
 # echodata
 
 Shared FFXIV game data library (net10.0, AGPL-3.0) of the echotools plugins, formerly echoscd.
-Dalamud-free; plugins pass in what Dalamud gives them (bytes, Lumina `ExcelModule`).
+Dalamud-free; plugins pass in what Dalamud gives them (bytes, Lumina `ExcelModule` or `GameData`).
 - `EchoData.Scd`: turns an FFXIV `.scd` voice file **in memory** into mono 16-bit PCM for a zero-shot
   TTS reference (Echokraut). Plan and legal framing: `../echokraut/docs/plans/game-voice-reference.md`
   (§2.3, §5.4, F6). Byte layout: SaintCoinach's `ScdFile` (summarised in the `ScdFile` doc comment).
 - `EchoData.Dialogue`: NPC dialogue line lookup, ENpcBase row id -> raw sheet lines with
-  language-independent row keys (Echosync).
+  language-independent row keys (Echosync); cutscene text lookup, displayed Talk text (or one Talk
+  page) -> row keys over the `cut_scene/*` and `quest/*` Talk rows, with displayed and key speaker.
+- `EchoData.Sharing`: Dalamud-free protocol to build an object once and share it between plugins
+  through Dalamud's data share (BCL-only shared object, own reference counter, cancellation).
 
 Consumers include it as a git submodule (`echodata/`; Echokraut still uses the old path `echoscd/` until its own move).
 Project portal profile: `docs/project.yml`, roadmap `docs/ROADMAP.md`.
@@ -27,10 +30,16 @@ Project portal profile: `docs/project.yml`, roadmap `docs/ROADMAP.md`.
 - `EchoData/Dialogue/` – NPC dialogue line lookup (`INpcDialogueLookup`/`NpcDialogueLookup`,
   `DialogueRowKeys`); resolution logic works against the internal `IDialogueSheets` seam,
   `LuminaDialogueSheets` reads the game sheets. Plan: `docs/plans/archive/2026-12-16-echodata-dialogue-lookup.md`.
+  `Text/` – sheet text evaluation (gender forms, `<pc>`, speaker prefix) and `DialogueText.Normalize`;
+  `Cutscene/` – cutscene text index (`CutsceneTextShare.Acquire`/`Build`, `ICutsceneTextLookup`,
+  `CutsceneRowKeys`). Plan: `docs/plans/archive/2026-12-20-cutscene-text-lookup.md`.
+- `EchoData/Sharing/` – `IDataShare` (plugins adapt Dalamud's `GetOrCreateData`/`RelinquishData`),
+  `SharedBuildRegistry` (inject one per plugin), `SharedBuildHandle`.
 - `EchoData.Tests/Scd/` – xUnit, **synthetic SCD buffers only, never real game data**.
   `Support/ScdTestBuilder` (builds SCDs, exposes entry body ranges), `AdpcmTestEncoder` (round-trip),
   `GuardedByteSource`.
-- `EchoData.Tests/Dialogue/` – synthetic sheet tests; `EchoData.Tests/Integration/` – optional tests
+- `EchoData.Tests/Dialogue/` – synthetic sheet tests; `EchoData.Tests/Sharing/` – share protocol
+  against a Dalamud-faithful fake host; `EchoData.Tests/Integration/` – optional tests
   against a local game install (skipped unless `ECHODATA_SQPACK` points to a `sqpack` folder; no game
   files or local paths in the repo).
 
@@ -38,7 +47,8 @@ Project portal profile: `docs/project.yml`, roadmap `docs/ROADMAP.md`.
 | Area | File |
 |---|---|
 | SCD voice reader, signal metrics, text filters, voice actor splits | `EchoData/Scd/CLAUDE.md` |
-| Dialogue lookup: API, resolution rules, intermediate sheets, Lumina quirks, integration tests | `EchoData/Dialogue/CLAUDE.md` |
+| Dialogue lookup: API, resolution rules, intermediate sheets, Lumina quirks, integration tests; cutscene text lookup (evaluator, index, page lookup, speakers, measurements) | `EchoData/Dialogue/CLAUDE.md` |
+| Sharing protocol: data share semantics, adapter snippet, failure modes | `EchoData/Sharing/CLAUDE.md` |
 
 ## Dependencies
 - **Lumina 7.7.0 and Lumina.Excel 7.5.0** (NuGet, `PrivateAssets="all"` in the library). Dalamud API 15

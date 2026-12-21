@@ -1,6 +1,6 @@
 ---
 title: Cutscene text lookup shared through the Dalamud data share
-status: active
+status: done
 roadmap: "Cutscene text lookup: cut_scene and quest Talk rows indexed per language (normalized text -> row keys), shared between plugins through the Dalamud data share"
 roadmap_reason: 
 claims: [EchoData/Dialogue/**, EchoData/Sharing/**, EchoData.Tests/Dialogue/**, EchoData.Tests/Sharing/**, EchoData.Tests/Integration/**]
@@ -32,6 +32,10 @@ Shared (bottleneck) files, change sparingly:
 - `docs/ROADMAP.md`
 
 ## Tasks
+
+T4 (added 2026-12-21) supersedes T3 where they differ: the "exact match only" statements and the
+three-item payload of T3 are replaced by T4's page lookup and five-item payload. T5 supersedes T3's
+journal filter (`SYSTEM` rows are indexed).
 
 Shared contract for all tasks (names are binding, files live where stated):
 
@@ -268,6 +272,104 @@ Shared contract for all tasks (names are binding, files live where stated):
      name equal to a sheet word, cross-language ambiguity, `IfPcGender` assumed to refer to the
      player. Keep the file under ~15k characters; split into a sibling file if needed.
 
+### T4: Speaker prefix, key speaker and page lookup
+- Goal: make prefixed rows and rows split over Talk pages findable, and expose displayed and key speaker separately.
+- Owns: `EchoData/Dialogue/Text/**`, `EchoData/Dialogue/Cutscene/**`, `EchoData.Tests/Dialogue/Text/**`,
+  `EchoData.Tests/Dialogue/Cutscene/**`, `EchoData.Tests/Integration/CutsceneText*.cs`, `EchoData/Dialogue/CLAUDE.md`
+- Depends on: T3
+- Verify: `VERIFY_LEVEL=quick node .claude/verify.js` green; with `ECHODATA_SQPACK=<install>/sqpack`
+  the integration tests run (not skipped), pass and print the new counts and page lookup timings.
+- Brief: Repo echodata, plan branch with T1-T3 merged; read `CLAUDE.md`, `EchoData/Dialogue/CLAUDE.md`
+  (section "Cutscene text lookup"), `EchoData/Sharing/CLAUDE.md` and the work package (Starting point
+  "First in-game capture", acceptance criteria "Speaker prefix", "Key speaker", "Page lookup"; they
+  are binding and hold the concrete cases). Terms: row key = `<sheet>/<row>`, sheet key = column-0
+  `TEXT_...`. Single task because every item touches the same builder, payload and lookup files.
+  The format stays v1 (unreleased, see shared contract): keep `FormatVersion = 1` and the tag.
+  1. Evaluator: extend `SheetTextForms` to `(string? Female, string? Male, string? UnsupportedReason,
+     string? FemaleSpeaker = null, string? MaleSpeaker = null, bool PrefixUnclosed = false,
+     string? PrefixUnsupportedReason = null)` so existing T1 asserts stay valid for unprefixed input.
+     Prefix detection works on the top-level payload sequence: the first payload is a text payload
+     starting with `(-` (after leading whitespace). The prefix ends in the first later top-level text
+     payload (or the same one) that contains `-)`; the payloads before it plus that payload's text up
+     to `-)` are the prefix, the remainder of that text payload plus all later payloads are the rest.
+     Render prefix and rest separately with the existing rules per gender; speaker = rendered prefix
+     collapsed (empty -> null); text = rendered rest collapsed (empty -> that form is empty).
+     Unsupported in the rest -> row unsupported as today; unsupported only in the prefix ->
+     `PrefixUnsupportedReason` = macro name, speakers null, rest indexed. No `-)` in any top-level
+     text payload -> no split, `PrefixUnclosed = true`, render as today (an unsupported macro
+     anywhere -> unsupported). A prefix produced only by a macro (e.g.
+     `<if(gnum4,(-A-)x,(-B-)y)>`) is not detected (documented limit, one unit case). Document the
+     rule in the evaluator's XML doc.
+  2. Builder and payload (v1, BCL only, ordinal comparers):
+     `Tuple<ReadOnlyDictionary<string, string[]>, ReadOnlyDictionary<string, string[]>, ReadOnlyDictionary<string, string>, ReadOnlyDictionary<string, int>, string[]>`
+     = (normalized text -> row keys; row key -> distinct displayed speakers, female first, only rows
+     with one; row key -> key speaker, only rows with one, speaker strings shared through one
+     intern dictionary during the build; all three dictionaries reuse the same row key string instance
+     per row; counts; diagnostics). Counts gain `prefix-unclosed`,
+     `prefix-unsupported` (indexed rows) and `prefixed` (indexed rows with a displayed speaker).
+     Key speaker rule: work package criterion "Key speaker", as a public pure helper
+     `CutsceneRowKeys.KeySpeaker(string sheetKey)` in `EchoData/Dialogue/Cutscene/` tested on its own;
+     the builder stores it for indexed rows. Update `CutsceneTextShareTests`' payload alias copy.
+  3. API (`ICutsceneTextLookup`, wrapper never hands out payload arrays): add
+     `FindRowKeysForPage(string displayedPage, PlayerName name)`,
+     `FindRowKeysForPageNormalized(string normalizedPage)` (rule and order: criterion "Page lookup";
+     a linear scan over the text keys with `string.IndexOf(..., StringComparison.Ordinal)` repeated
+     until a boundary-valid hit; `Language.Japanese` skips the boundary check),
+     `IReadOnlyList<string> DisplayedSpeakers(string rowKey)`, `string? KeySpeaker(string rowKey)`.
+     XML docs: call `FindRowKeys` first and the page lookup only on a miss; short pages give many
+     keys; cost as measured. `DisplayedSpeakers` returns `<pc>` for the player (the consumer sees the
+     real name in the speaker node and compares after normalizing it).
+  4. Unit tests (fake sheets / evaluator), concrete values: `(-A-)text`, `(-A-) text` -> text
+     `text`, speaker `A`; `(-<string(gstr1)>-)Hi` -> speaker `<pc>`; a gendered prefix
+     `(-<if(gnum4,Heldin,Held)>-)Hi` -> speakers `Heldin`, `Held`; prefix only in the female form;
+     `(--)Hi` -> no speaker, text `Hi`; `(-A-)` alone -> reason `empty`; `(-Alles gut` -> unchanged,
+     `prefix-unclosed`; unsupported macro only in the prefix (`(-A <switch(gnum71,a,b)>-)Hi`) ->
+     text `Hi`, `prefix-unsupported`, no speaker; the macro-produced prefix limit; `KeySpeaker` cases of the criterion; `DisplayedSpeakers`/`KeySpeaker` for unknown keys;
+     the page lookup cases of the criterion incl. Japanese (`Language.Japanese`, text `あいうえお`,
+     page `うえ` -> key) and a full name split over pages (`... Wol` | `Tester ...` with name
+     `Wol Tester`); runtime type check on the new shared type.
+  5. Integration (`CutsceneTextGameTests.cs`, DE, name `Wol Tester`), captured `TextValue`s verbatim
+     (C# literals):
+     - `"Sasagan ... Es betrübt mich so sehr, Euch Kummer zu bereiten ... Durch \r\nmeinen Fehler ist der wertvollste aller Schätze verloren ..."`
+       -> `quest/005/ManWil005_00550/60`, displayed `Lilira`, key speaker `LILILA`.
+     - `"Ah ... Lilira. Da seid Ihr ja. "` -> `quest/005/ManWil005_00550/62`, displayed `???`, key speaker `THANCRED`.
+     - `"Hm! Das soll nicht eure Sorge sein. Lasst mich alleine. Tut so, als hättet ihr \r\nmich nicht gesehen."`
+       -> `quest/005/ManWil005_00550/64`, no displayed speaker.
+     - `"Ah ... Wenn Ihr nur nicht so viele Verehrer hättet, Gnädigste!"` -> `quest/005/ManWil005_00550/73`,
+       displayed `???`, key speaker `THANCRED`.
+     - `"Du Narr! Hast du allen Ernstes geglaubt, die Sil'dih-Ruinen würden immer \r\nnoch Erzvorkommen beherbergen? Hier ist seit Jahrzehnten nichts mehr zu \r\nholen. Aber was erzähle ich das einem ungebildeten Emporkömmling wie dir. \r\nReine Zeitverschwendung."`
+       -> `quest/003/SubWil066_00320/86`.
+     - `"Zürnende Stimme der Schöpfung! Erfülle diese Steine mit deiner Seele und \r\nerwecke sie in deinem Angesicht zum Leben!"`
+       (displayed with a colour macro) -> `quest/001/SubFst035_00129/75`.
+     - Page split as captured (the captured row is `custom/000/RegWikAdvGuild_00059/6`, not indexed),
+       unit level against its verbatim sheet text
+       `"Ich verstehe mich ein bisschen aufs Kochen. Hast du schon mal von meinem Crumpet, eine Art Butterpfannkuchen, gehört? Der ist bis über die Grenzen der Stadt hinaus bekannt. Es würde mich doch sehr wundern, wenn er dir nicht auch schmecken würde. Die anderen Speisen sind natürlich auch nicht zu verachten ..."`:
+       page 1 `"Ich verstehe mich ein bisschen aufs Kochen. Hast du schon mal von meinem \r\nCrumpet, eine Art Butterpfannkuchen, gehört? Der ist bis über die Grenzen \r\nder Stadt hinaus bekannt. Es würde mich doch sehr wundern, wenn er dir \r\nnicht auch schmecken würde. Die anderen Speisen sind natürlich auch nicht \r\n"`
+       and page 2 `"zu verachten ..."` (verbatim, not abbreviated) find that row through
+       `FindRowKeysForPage` of a lookup over a fake sheet holding it. For the real index, take a
+       real `quest/` row of more than 300 characters, split its normalized text at the space nearest
+       the middle into two pages, and assert both pages find its key through `FindRowKeysForPage`.
+     - Measurement test: per language add `prefixed`, `prefix-unclosed`, `prefix-unsupported`, the
+       entry count, memory as before, and the time of one page lookup (hit and miss).
+  6. Docs and stale spots: the version rule in `CutsceneTextShare`'s XML doc and CLAUDE.md becomes
+     "bump only once a format has been released; v1 is unreleased, so this payload change stays v1".
+     Update `EchoData/Dialogue/CLAUDE.md` (prefix rule, both speakers and their
+     sources, page lookup rule and cost, payload tuple, captured payload findings, refreshed
+     measurement table, known limits: page breaks at a sheet newline or a hyphen, unclosed prefixes
+     split at the first `-)`); replace "Exact match only" in the `ICutsceneTextLookup` summary and the
+     CLAUDE.md known limits; `Counts` doc lists the new counters; builder summary names the payload.
+     Keep the file under ~15k characters (split into a sibling file if needed).
+
+### T5: Second capture follow-ups
+- Goal: resolve the misses of the second in-game capture.
+- Owns: `EchoData/Dialogue/Text/DialogueText.cs`, `EchoData/Dialogue/Cutscene/**`, matching tests, `EchoData/Dialogue/CLAUDE.md`
+- Depends on: T4
+- Verify: `VERIFY_LEVEL=quick node .claude/verify.js` green with and without `ECHODATA_SQPACK`.
+- Brief: main session (small, decided with the developer on 2026-12-21): `Collapse` drops a `-` directly
+  before a lone CR together with it; the journal filter keeps `SEQ`, `TODO`, `POP` only; `KeySpeaker`
+  skips `SYS` like `SYSTEM`; the page boundary also accepts a page that starts or ends with `<pc>`;
+  integration test `German_SecondCaptureResolves` with the captured lines; docs and measurement table.
+
 ## Waves
 
 - Before wave 1 (main session): commit `docs/ROADMAP.md`, the work package and this plan on `main`
@@ -285,7 +387,14 @@ Shared contract for all tasks (names are binding, files live where stated):
   with the integration fixture; each captured text is added as a `[GameDataFact]` case in
   `CutsceneTextGameTests.cs`. Record the answers in `EchoData/Dialogue/CLAUDE.md`. If the payload mapping differs, show it to
   the developer before changing the evaluator and acceptance criterion 2; if a cutscene row is
-  split over several Talk pages (exact match cannot find it), stop and ask the developer. Then root `CLAUDE.md` (structure lines and area table
+  split over several Talk pages (exact match cannot find it), stop and ask the developer.
+  Done 2026-12-21 for a first capture (temporary log, approved): prefix and page findings decided
+  with the developer, see T4.
+- Wave 3b: T4 (one agent worktree from the plan branch).
+- Wave 3c (main session, with the developer): capture the remaining lines (voiced cutscene,
+  gender-dependent line, DE NBSP ellipsis, ideally a cutscene row split over pages) with the
+  temporary log, add them as `[GameDataFact]` cases, remove the temporary log from the local
+  Echosync checkout, record the answers. Then root `CLAUDE.md` (structure lines and area table
   row for `EchoData/Sharing/`), roadmap tick, audit.
 
 ## Tests to add
@@ -293,23 +402,24 @@ Shared contract for all tasks (names are binding, files live where stated):
 - `EchoData.Tests/Dialogue/Text/`: normalizer port with Echosync's cases, evaluator cases (T1).
 - `EchoData.Tests/Sharing/`: share protocol against a Dalamud-faithful fake host, races, runtime type check helper (T2).
 - `EchoData.Tests/Dialogue/Cutscene/`: builder and lookup over fake sheets, acquire, runtime check of the real shared type (T3).
-- `EchoData.Tests/Integration/CutsceneTextGameTests.cs`: concrete game rows, measurements, wave 3 captured lines (T3, wave 3).
+- `EchoData.Tests/Integration/CutsceneTextGameTests.cs`: concrete game rows, measurements, wave 3 captured lines (T3, T4, wave 3c).
+- Prefix split, key speaker and page lookup over fake sheets (T4).
 - Existing guards stay: `OggNeverReadTests` covers the new types automatically.
 
 ## Doc artifacts to update
 
 - `EchoData/Sharing/CLAUDE.md` (T2).
-- `EchoData/Dialogue/CLAUDE.md` (T3; wave 3 answers).
-- Root `CLAUDE.md`: Structure lines and area table row for `EchoData/Sharing/` (main session, wave 3; `wc -c` <= 25k).
-- `docs/ROADMAP.md`: tick "Cutscene text lookup ..." on the plan branch (wave 3).
+- `EchoData/Dialogue/CLAUDE.md` (T3; T4; wave 3 answers).
+- Root `CLAUDE.md`: Structure lines and area table row for `EchoData/Sharing/` (main session, wave 3c; `wc -c` <= 25k).
+- `docs/ROADMAP.md`: tick "Cutscene text lookup ..." on the plan branch (wave 3c).
 
 ## Verification steps
 
 - Before wave 1: the roadmap line, work package and plan are committed on `main`; the plan branch contains them.
 - After each wave: merge agent branches into `plan/cutscene-text-lookup` one after another,
   `plan-cli merge-check`, `VERIFY_LEVEL=quick node .claude/verify.js` green.
-- After wave 2 and after wave 3: `ECHODATA_SQPACK="<install>/sqpack" VERIFY_LEVEL=quick node .claude/verify.js`
+- After wave 2, wave 3b and wave 3c: `ECHODATA_SQPACK="<install>/sqpack" VERIFY_LEVEL=quick node .claude/verify.js`
   green with the integration tests running, measurements read from the test output.
-- Wave 3: captured lines resolve; audit GREEN; final quick verify on exactly the merged tree.
+- Wave 3c: captured lines resolve; temporary Echosync log removed; audit GREEN; final quick verify on exactly the merged tree.
 - After `plan-cli merge`: qualified CI (`ci-verify: full`) -> no local full run; watch the
   origin/main pipeline after the developer's push.
